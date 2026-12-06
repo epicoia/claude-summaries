@@ -86,12 +86,16 @@ export const register: Register = on => {
     const setView = (k: string, fn: (v: SummaryView) => SummaryView) =>
       update($, views, map => ({ ...map, [k]: fn(map[k] ?? EMPTY) }))
 
+    // Carried points read from this row stay listed here, dimmed
+    const keep = (keys: string[]) =>
+      setView(id, v => ({ ...v, kept: [...new Set([...(v.kept ?? []), ...keys])] }))
+
     // The points this row shows: its own, plus on the newest row every unread point of older summaries
     type Item = { owner: string; i: number; p: { title: string; detail?: string }; carried: boolean }
     const own: Item[] = (list.find(x => x.id === id)?.points ?? []).map((p, i) => ({ owner: id, i, p, carried: false }))
     const carried: Item[] = isLatest
       ? list.filter(x => x.id !== id).flatMap(x => x.points.map((p, i) => ({ owner: x.id, i, p, carried: true })))
-          .filter(it => !viewOf(it.owner).read.includes(it.i))
+          .filter(it => !viewOf(it.owner).read.includes(it.i) || (viewOf(id).kept ?? []).includes(`${it.owner}:${it.i}`))
       : []
     // Older rows give their unread points to the newest one and show only what was read here
     const items = isLatest ? [...carried, ...own] : own
@@ -131,7 +135,11 @@ export const register: Register = on => {
                     <Button
                       key={`${id}:read:${it.owner}:${it.i}`}
                       variant={isRead ? undefined : 'primary'}
-                      onPress={() => setView(it.owner, v => ({ ...v, read: isRead ? v.read.filter(x => x !== it.i) : [...v.read, it.i] }))}
+                      dimColor={isRead}
+                      onPress={async () => {
+                        if (it.carried && !isRead) await keep([`${it.owner}:${it.i}`])
+                        await setView(it.owner, v => ({ ...v, read: isRead ? v.read.filter(x => x !== it.i) : [...v.read, it.i] }))
+                      }}
                     >
                       {isRead ? '✓ Read' : 'Read'}
                     </Button>
@@ -145,8 +153,9 @@ export const register: Register = on => {
                 <Button
                   key={`${id}:readall:btn`}
                   variant="secondary"
-                  onPress={() =>
-                    update($, views, map => {
+                  onPress={async () => {
+                    await keep(items.filter(it => it.carried).map(it => `${it.owner}:${it.i}`))
+                    await update($, views, map => {
                       const out = { ...map }
                       for (const it of items) {
                         const v = out[it.owner] ?? EMPTY
@@ -154,7 +163,7 @@ export const register: Register = on => {
                       }
                       return out
                     })
-                  }
+                  }}
                 >
                   <Text color="#d4fa69" bold>All Read</Text>
                 </Button>

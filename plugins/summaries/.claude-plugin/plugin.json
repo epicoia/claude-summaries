@@ -1,6 +1,6 @@
 {
   "name": "summaries",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Update summaries drawn as a clickable Summary row in the chat, with a Read button on each point",
   "types": "./types/index.d.ts",
   "author": {
