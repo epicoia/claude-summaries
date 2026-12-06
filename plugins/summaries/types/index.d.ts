@@ -6,6 +6,7 @@ declare module 'claude-code' {
     summaries: {
       views: Shaped<Record<string, SummaryView>>
       entries: Shaped<SummaryEntry[]>
+      barOpen: Shaped<boolean>
     }
   }
 }

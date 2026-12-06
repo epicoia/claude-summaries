@@ -1,15 +1,14 @@
 # summaries — a Claude Code mod
 
-Adds a `summary` tool that Claude can call at the end of an update. It shows a
-collapsible **Summary ›** row in the chat. Open it to see each point with a
-**Read** button, so you can tick off what you've already gone through. The
-counter shows how many points you've read.
+Adds a `summary` tool that Claude can call at the end of an update. Nothing is
+added to the chat itself: a bar above the message box shows how many points are
+still unread, with two buttons.
 
-- **All Read** marks every point at once.
-- A **Summaries panel** beside the chat lists your summaries and doesn't move
-- **Open in Side Panel** on a summary row opens that summary, already expanded, in the panel and leaves the chat row as it is
-  when the chat scrolls. Open it with `/summaries` or the **Open** button.
-- A bar above the message box shows how many points are still unread.
+- **Open** shows the summary right there, each point with a **Read** button.
+  **All Read** marks every point at once.
+- **Open in Side Panel** shows it in a Summaries panel beside the chat, which
+  doesn't move when the chat scrolls. `/summaries` opens the panel too.
+- The newest summary also carries every unread point of older ones.
 
 ## Install
 

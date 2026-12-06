@@ -9,6 +9,8 @@ const TOOL = 'summary'
 const views = atom({ plugin: 'summaries', key: 'views' } as const, {}, { shape: 'views-1' })
 // Every summary call in order, so the newest one can carry the unread points of the older ones
 const entries = atom({ plugin: 'summaries', key: 'entries' } as const, [] as SummaryEntry[], { shape: 'entries-1' })
+// Whether the bar above the message box shows the newest summary open
+const barOpen = atom({ plugin: 'summaries', key: 'barOpen' } as const, false, { shape: 'bar-1' })
 const PANE = 'summaries'
 const EMPTY: SummaryView = { isOpen: false, read: [] }
 
@@ -80,7 +82,10 @@ export const register: Register = on => {
 
   on('ui.render', { component: 'ToolUse' }, async ($, e, next) => {
     if (!/(^|__)summary$/.test(e.props.tool)) return next(e)
-    return drawRow($, e, e.props.tool_use_id, e.props.input as Input | undefined)
+    // Nothing in the chat: the bar above the message box opens the summaries in the side panel
+    if (e.props.isExpanded) return next(e)
+    const { Box } = $.ui.resolve(e)
+    return <Box />
   })
 
   // Side panel: every summary that gathers points (the newest and the kept ones), newest first
@@ -92,32 +97,50 @@ export const register: Register = on => {
     return (
       <Box flexDirection="column" gap={1}>
         {shown.length === 0 && <Text dimColor>No summaries yet.</Text>}
-        {await Promise.all(shown.map(x => drawRow($, e, x.id, undefined, true)))}
+        {await Promise.all(shown.map(x => drawRow($, e, x.id, undefined, 'pane')))}
       </Box>
     )
   })
 
-  // Bar above the message box: how many points are unread, and a button that opens the panel
+  // Bar above the message box: how many points are unread, Open (shows the newest summary
+  // right here) and Open in Side Panel. Nothing is drawn in the chat itself.
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (e.props.hasSurvey) return next(e)
     const all = await read($, views)
     const list = await read($, entries)
+    const isOpen = await read($, barOpen)
     const unread = list.reduce((n, x) => n + x.points.filter((_, i) => !(all[x.id] ?? EMPTY).read.includes(i)).length, 0)
-    if (unread === 0) return next(e)
+    if (list.length === 0 || (unread === 0 && !isOpen)) return next(e)
     const { Box, Text, Button } = $.ui.resolve(e)
+    const latest = list[list.length - 1]!
     return (
-      <Box flexDirection="row" gap={2}>
-        <Text>Summary <Text dimColor>· {unread} unread</Text></Text>
-        <Button key="open-summaries" variant="secondary" onPress={() => $.ui.open({ id: PANE, title: 'Summaries' })}>
-          Open
-        </Button>
+      <Box flexDirection="column" gap={1}>
+        <Box key="summaries:bar" flexDirection="row" gap={2}>
+          <Box flexGrow={1}>
+            <Text>Summary <Text dimColor>· {unread === 0 ? '✓ all read' : `${unread} unread`}</Text></Text>
+          </Box>
+          <Button key="summaries:open" variant="secondary" onPress={() => update($, barOpen, v => !v)}>
+            {isOpen ? 'Close' : 'Open'}
+          </Button>
+          <Button
+            key="summaries:pane"
+            variant="secondary"
+            onPress={async () => {
+              await update($, barOpen, () => false)
+              await $.ui.open({ id: PANE, title: 'Summaries' })
+            }}
+          >
+            Open in Side Panel
+          </Button>
+        </Box>
+        {isOpen && (await drawRow($, e, latest.id, undefined, 'bar'))}
       </Box>
     )
   })
 }
 
-// One summary row, drawn in the chat (on the tool call) or in the side panel
-async function drawRow($: EngineInterface, e: ResolveInput, id: string, input: Input | undefined, inPane = false) {
+// One summary, drawn in the side panel (with its own Summary toggle) or open under the bar
+async function drawRow($: EngineInterface, e: ResolveInput, id: string, input: Input | undefined, mode: 'pane' | 'bar') {
     const { Box, Text, Button, Markdown } = $.ui.resolve(e)
     const all = await read($, views)
     let list = await read($, entries)
@@ -144,47 +167,26 @@ async function drawRow($: EngineInterface, e: ResolveInput, id: string, input: I
       : []
     // Older rows give their unread points to the newest one and show only what was read here
     const items = isLatest ? [...carried, ...own] : own
-    const unreadOwn = own.filter(it => !viewOf(id).read.includes(it.i)).length
     const view = viewOf(id)
     const readCount = items.filter(it => viewOf(it.owner).read.includes(it.i)).length
     const done = items.length > 0 && readCount >= items.length
 
-    if (!inPane && !isLatest && unreadOwn > 0) {
-      return (
-        <Box flexDirection="column">
-          <Text dimColor>Summary · {unreadOwn} unread moved to the latest summary below</Text>
-        </Box>
-      )
-    }
-
     const heading = list.find(x => x.id === id)?.heading
-    // The chat and the side panel open and close a row apart; in the panel a row starts open
-    const isOpen = inPane ? view.paneClosed !== true : view.isOpen
-    const toggle = () => setView(id, v => inPane ? { ...v, paneClosed: v.paneClosed !== true } : { ...v, isOpen: !v.isOpen })
+    // In the panel a summary starts open; under the bar it shows only when the bar is open
+    const isOpen = mode === 'bar' || view.paneClosed !== true
+    const toggle = () => setView(id, v => ({ ...v, paneClosed: v.paneClosed !== true }))
     return (
       <Box flexDirection="column">
-        {/* Chat: one button to open the summary, one to send it to the side panel. */}
-        <Box key={`${id}:head`} flexDirection="row" gap={1}>
-          <Button key={`${id}:toggle`} onPress={toggle}>
-            Summary {isOpen ? '⌄' : '›'}{' '}
-            <Text dimColor>{done ? '✓ all read' : `${readCount}/${items.length} read`}</Text>
-          </Button>
-          {!inPane && (
-            <Button
-              key={`${id}:pane`}
-              variant="secondary"
-              onPress={async () => {
-                // Leave the chat row as it is; show this summary open in the side panel
-                await setView(id, v => ({ ...v, sent: true, paneClosed: false }))
-                await $.ui.open({ id: PANE, title: 'Summaries' })
-              }}
-            >
-              Open in Side Panel
+        {mode === 'pane' && (
+          <Box key={`${id}:head`} flexDirection="row" gap={1}>
+            <Button key={`${id}:toggle`} onPress={toggle}>
+              Summary {isOpen ? '⌄' : '›'}{' '}
+              <Text dimColor>{done ? '✓ all read' : `${readCount}/${items.length} read`}</Text>
             </Button>
-          )}
-        </Box>
+          </Box>
+        )}
         {isOpen && (
-          <Box flexDirection="column" gap={1} paddingLeft={2} paddingTop={1}>
+          <Box flexDirection="column" gap={1} paddingLeft={2} paddingTop={mode === 'pane' ? 1 : 0}>
             {carried.length > 0 && <Text dimColor>Still unread from earlier:</Text>}
             {items.map((it, n) => {
               const isRead = viewOf(it.owner).read.includes(it.i)
