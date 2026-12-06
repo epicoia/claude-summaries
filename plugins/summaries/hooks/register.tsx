@@ -88,7 +88,7 @@ export const register: Register = on => {
     const { Box, Text } = $.ui.resolve(e)
     const all = await read($, views)
     const list = await read($, entries)
-    const shown = list.filter((x, k) => k === list.length - 1 || all[x.id]?.pinned || all[x.id]?.sent).reverse()
+    const shown = list.filter((x, k) => k === list.length - 1 || all[x.id]?.sent).reverse()
     return (
       <Box flexDirection="column" gap={1}>
         {shown.length === 0 && <Text dimColor>No summaries yet.</Text>}
@@ -125,12 +125,9 @@ async function drawRow($: EngineInterface, e: ResolveInput, id: string, input: I
     if (!list.some(x => x.id === id)) list = [...list, { id, heading: input?.heading, points: pointsOf(input) }]
     const viewOf = (k: string) => all[k] ?? EMPTY
     const idx = list.findIndex(x => x.id === id)
-    // A row gathers older unread points when it is the newest, or was kept with Keep Here.
-    // It takes them from the rows since the previous kept row.
-    const isPinned = viewOf(id).pinned === true
-    const isLatest = idx === list.length - 1 || isPinned
-    let from = 0
-    for (let k = idx - 1; k >= 0; k--) if (viewOf(list[k]!.id).pinned) { from = k + 1; break }
+    // The newest row gathers the unread points of every older row
+    const isLatest = idx === list.length - 1
+    const from = 0
     const setView = (k: string, fn: (v: SummaryView) => SummaryView) =>
       update($, views, map => ({ ...map, [k]: fn(map[k] ?? EMPTY) }))
 
@@ -166,22 +163,13 @@ async function drawRow($: EngineInterface, e: ResolveInput, id: string, input: I
     const toggle = () => setView(id, v => inPane ? { ...v, paneClosed: v.paneClosed !== true } : { ...v, isOpen: !v.isOpen })
     return (
       <Box flexDirection="column">
-        {/* Chat: one button to open the summary, one to send it to the side panel. Keep Here lives in the panel. */}
+        {/* Chat: one button to open the summary, one to send it to the side panel. */}
         <Box key={`${id}:head`} flexDirection="row" gap={1}>
           <Button key={`${id}:toggle`} onPress={toggle}>
             Summary {isOpen ? '⌄' : '›'}{' '}
             <Text dimColor>{done ? '✓ all read' : `${readCount}/${items.length} read`}</Text>
           </Button>
-          {inPane ? (
-            <Button
-              key={`${id}:keep`}
-              variant={isPinned ? undefined : 'secondary'}
-              dimColor={isPinned}
-              onPress={() => setView(id, v => ({ ...v, pinned: !v.pinned }))}
-            >
-              {isPinned ? '✓ Kept here' : 'Keep Here'}
-            </Button>
-          ) : (
+          {!inPane && (
             <Button
               key={`${id}:pane`}
               variant="secondary"
