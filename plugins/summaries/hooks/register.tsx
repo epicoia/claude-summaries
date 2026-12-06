@@ -1,18 +1,25 @@
 import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
-import type { SummaryView } from '../types'
+import type { SummaryEntry, SummaryView } from '../types'
 
 // Claude calls this tool with the update summary; the chat draws the call as a
 // collapsed "Summary ›" row, and each point carries a Read button.
 const TOOL = 'summary'
 const views = atom({ plugin: 'summaries', key: 'views' } as const, {}, { shape: 'views-1' })
+// Every summary call in order, so the newest one can carry the unread points of the older ones
+const entries = atom({ plugin: 'summaries', key: 'entries' } as const, [] as SummaryEntry[], { shape: 'entries-1' })
+const EMPTY: SummaryView = { isOpen: false, read: [] }
 
 type Point = { title: string; detail?: string }
 type Input = { heading?: string; points?: Point[] }
 
 const pointsOf = (input: unknown): Point[] => {
-  const list = (input as Input | undefined)?.points
+  let list: unknown = (input as Input | undefined)?.points
+  // Some callers send the array as a JSON string
+  if (typeof list === 'string') {
+    try { list = JSON.parse(list) } catch { list = [] }
+  }
   return Array.isArray(list)
     ? list.filter(p => p && typeof p.title === 'string').map(p => ({ title: p.title, detail: typeof p.detail === 'string' ? p.detail : undefined }))
     : []
@@ -28,7 +35,7 @@ export const register: Register = on => {
       description:
         'Shows the user the summary of an update as a collapsed "Summary" row in the chat, which they click to open. ' +
         'Pass each change as one point: a short bold-style title and its detail in markdown (bullets, links). ' +
-        'Each point gets its own Read button for the user. Call it once at the end of a reply that reports finished work, ' +
+        'Each point gets its own Read button for the user. Call it once at the end of EVERY reply that reports finished work (the newest summary also carries the unread points of earlier ones), ' +
         'and keep the reply text itself to one or two lines plus any link.',
       whenToUse: 'At the end of each reply that reports what changed, instead of a long summary in the reply text.',
       inputSchema: {
@@ -55,7 +62,12 @@ export const register: Register = on => {
   })
 
   on('tool.run', { tool: `mcp__summaries__${TOOL}` }, async ($, e) => {
-    const n = pointsOf(e.input).length
+    // tool.run spreads the tool's arguments beside `tool` on the event itself
+    const points = pointsOf(e)
+    const n = points.length
+    const id = (e as { tool_use_id?: string }).tool_use_id ?? ''
+    const heading = (e as Input).heading
+    if (id) await update($, entries, list => list.some(x => x.id === id) ? list : [...list, { id, heading: typeof heading === 'string' ? heading : undefined, points }])
     return { result: `Summary with ${n} points shown to the user.` }
   })
 
@@ -64,40 +76,67 @@ export const register: Register = on => {
     const { Box, Text, Button, Markdown } = $.ui.resolve(e)
     const id = e.props.tool_use_id
     const input = e.props.input as Input | undefined
-    const points = pointsOf(input)
     const all = await read($, views)
-    const view: SummaryView = all[id] ?? { isOpen: false, read: [] }
-    const set = (fn: (v: SummaryView) => SummaryView) =>
-      update($, views, map => ({ ...map, [id]: fn(map[id] ?? { isOpen: false, read: [] }) }))
-    const readCount = view.read.length
-    const done = points.length > 0 && readCount >= points.length
+    let list = await read($, entries)
+    // A call from before this version: add it so it still draws
+    if (!list.some(x => x.id === id)) list = [...list, { id, heading: input?.heading, points: pointsOf(input) }]
+    const latest = list[list.length - 1]
+    const isLatest = latest?.id === id
+    const viewOf = (k: string) => all[k] ?? EMPTY
+    const setView = (k: string, fn: (v: SummaryView) => SummaryView) =>
+      update($, views, map => ({ ...map, [k]: fn(map[k] ?? EMPTY) }))
 
+    // The points this row shows: its own, plus on the newest row every unread point of older summaries
+    type Item = { owner: string; i: number; p: { title: string; detail?: string }; carried: boolean }
+    const own: Item[] = (list.find(x => x.id === id)?.points ?? []).map((p, i) => ({ owner: id, i, p, carried: false }))
+    const carried: Item[] = isLatest
+      ? list.filter(x => x.id !== id).flatMap(x => x.points.map((p, i) => ({ owner: x.id, i, p, carried: true })))
+          .filter(it => !viewOf(it.owner).read.includes(it.i))
+      : []
+    // Older rows give their unread points to the newest one and show only what was read here
+    const items = isLatest ? [...carried, ...own] : own
+    const unreadOwn = own.filter(it => !viewOf(id).read.includes(it.i)).length
+    const view = viewOf(id)
+    const readCount = items.filter(it => viewOf(it.owner).read.includes(it.i)).length
+    const done = items.length > 0 && readCount >= items.length
+
+    if (!isLatest && unreadOwn > 0) {
+      return (
+        <Box flexDirection="column">
+          <Text dimColor>Summary · {unreadOwn} unread moved to the latest summary below</Text>
+        </Box>
+      )
+    }
+
+    const heading = list.find(x => x.id === id)?.heading
     return (
       <Box flexDirection="column">
-        <Button key={`${id}:toggle`} onPress={() => set(v => ({ ...v, isOpen: !v.isOpen }))}>
+        <Button key={`${id}:toggle`} onPress={() => setView(id, v => ({ ...v, isOpen: !v.isOpen }))}>
           Summary {view.isOpen ? '⌄' : '›'}{' '}
-          <Text dimColor>{done ? '✓ all read' : `${readCount}/${points.length} read`}</Text>
+          <Text dimColor>{done ? '✓ all read' : `${readCount}/${items.length} read`}</Text>
         </Button>
         {view.isOpen && (
           <Box flexDirection="column" gap={1} paddingLeft={2} paddingTop={1}>
-            {typeof input?.heading === 'string' && input.heading !== '' && <Markdown text={input.heading} />}
-            {points.map((p, i) => {
-              const isRead = view.read.includes(i)
+            {carried.length > 0 && <Text dimColor>Still unread from earlier:</Text>}
+            {items.map((it, n) => {
+              const isRead = viewOf(it.owner).read.includes(it.i)
+              const showHeading = !it.carried && it.i === 0 && typeof heading === 'string' && heading !== ''
               return (
-                <Box key={`${id}:${i}`} flexDirection="column">
+                <Box key={`${id}:${it.owner}:${it.i}`} flexDirection="column">
+                  {showHeading && <Markdown text={heading as string} />}
                   <Box flexDirection="row" justifyContent="space-between" gap={2}>
                     <Box flexGrow={1} flexShrink={1}>
-                      <Markdown text={`**${i + 1}. ${p.title}**`} dimColor={isRead} />
+                      <Markdown text={`**${n + 1}. ${it.p.title}**`} dimColor={isRead} />
                     </Box>
                     <Button
-                      key={`${id}:read:${i}`}
+                      key={`${id}:read:${it.owner}:${it.i}`}
                       variant={isRead ? undefined : 'primary'}
-                      onPress={() => set(v => ({ ...v, read: isRead ? v.read.filter(x => x !== i) : [...v.read, i] }))}
+                      onPress={() => setView(it.owner, v => ({ ...v, read: isRead ? v.read.filter(x => x !== it.i) : [...v.read, it.i] }))}
                     >
                       {isRead ? '✓ Read' : 'Read'}
                     </Button>
                   </Box>
-                  {p.detail && <Markdown text={p.detail} dimColor={isRead} />}
+                  {it.p.detail && <Markdown text={it.p.detail} dimColor={isRead} />}
                 </Box>
               )
             })}

@@ -1,7 +1,11 @@
 export type SummaryView = { isOpen: boolean; read: number[] }
+export type SummaryEntry = { id: string; heading?: string; points: { title: string; detail?: string }[] }
 
 declare module 'claude-code' {
   interface PluginState {
-    summaries: { views: Shaped<Record<string, SummaryView>> }
+    summaries: {
+      views: Shaped<Record<string, SummaryView>>
+      entries: Shaped<SummaryEntry[]>
+    }
   }
 }
