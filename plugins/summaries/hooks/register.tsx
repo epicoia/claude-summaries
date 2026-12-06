@@ -166,27 +166,13 @@ async function drawRow($: EngineInterface, e: ResolveInput, id: string, input: I
     const toggle = () => setView(id, v => inPane ? { ...v, paneClosed: v.paneClosed !== true } : { ...v, isOpen: !v.isOpen })
     return (
       <Box flexDirection="column">
-        <Box key={`${id}:head`} flexDirection="row" justifyContent="space-between" gap={2}>
-          <Box flexDirection="column" gap={1}>
-            <Button key={`${id}:toggle`} onPress={toggle}>
-              Summary {isOpen ? '⌄' : '›'}{' '}
-              <Text dimColor>{done ? '✓ all read' : `${readCount}/${items.length} read`}</Text>
-            </Button>
-            {!inPane && (
-              <Button
-                key={`${id}:pane`}
-                variant="secondary"
-                onPress={async () => {
-                  // Leave the chat row as it is; show this summary open in the side panel
-                  await setView(id, v => ({ ...v, sent: true, paneClosed: false }))
-                  await $.ui.open({ id: PANE, title: 'Summaries' })
-                }}
-              >
-                Open in Side Panel
-              </Button>
-            )}
-          </Box>
-          <Box flexDirection="column" alignItems="flex-end" flexShrink={1}>
+        {/* Chat: one button to open the summary, one to send it to the side panel. Keep Here lives in the panel. */}
+        <Box key={`${id}:head`} flexDirection="row" gap={1}>
+          <Button key={`${id}:toggle`} onPress={toggle}>
+            Summary {isOpen ? '⌄' : '›'}{' '}
+            <Text dimColor>{done ? '✓ all read' : `${readCount}/${items.length} read`}</Text>
+          </Button>
+          {inPane ? (
             <Button
               key={`${id}:keep`}
               variant={isPinned ? undefined : 'secondary'}
@@ -195,8 +181,19 @@ async function drawRow($: EngineInterface, e: ResolveInput, id: string, input: I
             >
               {isPinned ? '✓ Kept here' : 'Keep Here'}
             </Button>
-            <Text dimColor>{isPinned ? 'Stays here; new points start a new summary below. Press to undo.' : 'Keep this summary here; new points go into a new one below.'}</Text>
-          </Box>
+          ) : (
+            <Button
+              key={`${id}:pane`}
+              variant="secondary"
+              onPress={async () => {
+                // Leave the chat row as it is; show this summary open in the side panel
+                await setView(id, v => ({ ...v, sent: true, paneClosed: false }))
+                await $.ui.open({ id: PANE, title: 'Summaries' })
+              }}
+            >
+              Open in Side Panel
+            </Button>
+          )}
         </Box>
         {isOpen && (
           <Box flexDirection="column" gap={1} paddingLeft={2} paddingTop={1}>

@@ -6,7 +6,7 @@ collapsible **Summary ›** row in the chat. Open it to see each point with a
 counter shows how many points you've read.
 
 - **All Read** marks every point at once.
-- **Keep Here** pins a summary in place; new points start a new summary below.
+- **Keep Here** (in the Summaries panel) pins a summary in place; new points start a new summary below.
 - A **Summaries panel** beside the chat lists your summaries and doesn't move
 - **Open in Side Panel** on a summary row opens that summary, already expanded, in the panel and leaves the chat row as it is
   when the chat scrolls. Open it with `/summaries` or the **Open** button.
