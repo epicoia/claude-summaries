@@ -140,6 +140,26 @@ export const register: Register = on => {
                 </Box>
               )
             })}
+            {!done && (
+              <Box key={`${id}:readall`} flexDirection="row" justifyContent="flex-end">
+                <Button
+                  key={`${id}:readall:btn`}
+                  variant="secondary"
+                  onPress={() =>
+                    update($, views, map => {
+                      const next = { ...map }
+                      for (const it of items) {
+                        const v = next[it.owner] ?? EMPTY
+                        if (!v.read.includes(it.i)) next[it.owner] = { ...v, read: [...v.read, it.i] }
+                      }
+                      return next
+                    })
+                  }
+                >
+                  <Text color="#4f8cff" bold>Read All</Text>
+                </Button>
+              </Box>
+            )}
           </Box>
         )}
       </Box>
