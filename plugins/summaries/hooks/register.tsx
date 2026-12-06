@@ -80,9 +80,14 @@ export const register: Register = on => {
     let list = await read($, entries)
     // A call from before this version: add it so it still draws
     if (!list.some(x => x.id === id)) list = [...list, { id, heading: input?.heading, points: pointsOf(input) }]
-    const latest = list[list.length - 1]
-    const isLatest = latest?.id === id
     const viewOf = (k: string) => all[k] ?? EMPTY
+    const idx = list.findIndex(x => x.id === id)
+    // A row gathers older unread points when it is the newest, or was kept with Keep Here.
+    // It takes them from the rows since the previous kept row.
+    const isPinned = viewOf(id).pinned === true
+    const isLatest = idx === list.length - 1 || isPinned
+    let from = 0
+    for (let k = idx - 1; k >= 0; k--) if (viewOf(list[k]!.id).pinned) { from = k + 1; break }
     const setView = (k: string, fn: (v: SummaryView) => SummaryView) =>
       update($, views, map => ({ ...map, [k]: fn(map[k] ?? EMPTY) }))
 
@@ -94,7 +99,7 @@ export const register: Register = on => {
     type Item = { owner: string; i: number; p: { title: string; detail?: string }; carried: boolean }
     const own: Item[] = (list.find(x => x.id === id)?.points ?? []).map((p, i) => ({ owner: id, i, p, carried: false }))
     const carried: Item[] = isLatest
-      ? list.filter(x => x.id !== id).flatMap(x => x.points.map((p, i) => ({ owner: x.id, i, p, carried: true })))
+      ? list.slice(from, idx).flatMap(x => x.points.map((p, i) => ({ owner: x.id, i, p, carried: true })))
           .filter(it => !viewOf(it.owner).read.includes(it.i) || (viewOf(id).kept ?? []).includes(`${it.owner}:${it.i}`))
       : []
     // Older rows give their unread points to the newest one and show only what was read here
@@ -115,10 +120,23 @@ export const register: Register = on => {
     const heading = list.find(x => x.id === id)?.heading
     return (
       <Box flexDirection="column">
-        <Button key={`${id}:toggle`} onPress={() => setView(id, v => ({ ...v, isOpen: !v.isOpen }))}>
-          Summary {view.isOpen ? '⌄' : '›'}{' '}
-          <Text dimColor>{done ? '✓ all read' : `${readCount}/${items.length} read`}</Text>
-        </Button>
+        <Box key={`${id}:head`} flexDirection="row" justifyContent="space-between" gap={2}>
+          <Button key={`${id}:toggle`} onPress={() => setView(id, v => ({ ...v, isOpen: !v.isOpen }))}>
+            Summary {view.isOpen ? '⌄' : '›'}{' '}
+            <Text dimColor>{done ? '✓ all read' : `${readCount}/${items.length} read`}</Text>
+          </Button>
+          <Box flexDirection="column" alignItems="flex-end" flexShrink={1}>
+            <Button
+              key={`${id}:keep`}
+              variant={isPinned ? undefined : 'secondary'}
+              dimColor={isPinned}
+              onPress={() => setView(id, v => ({ ...v, pinned: !v.pinned }))}
+            >
+              {isPinned ? '✓ Kept here' : 'Keep Here'}
+            </Button>
+            <Text dimColor>{isPinned ? 'Stays here; new points start a new summary below. Press to undo.' : 'Keep this summary here; new points go into a new one below.'}</Text>
+          </Box>
+        </Box>
         {view.isOpen && (
           <Box flexDirection="column" gap={1} paddingLeft={2} paddingTop={1}>
             {carried.length > 0 && <Text dimColor>Still unread from earlier:</Text>}
