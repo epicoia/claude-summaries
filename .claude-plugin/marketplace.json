@@ -1,0 +1,11 @@
+{
+  "name": "claude-summaries",
+  "owner": { "name": "epicoia" },
+  "plugins": [
+    {
+      "name": "summaries",
+      "source": "./plugins/summaries",
+      "description": "Update summaries drawn as a clickable Summary row in the chat, with a Read button on each point"
+    }
+  ]
+}
