@@ -156,7 +156,7 @@ export const register: Register = on => {
                     })
                   }
                 >
-                  <Text color="#4f8cff" bold>All Read</Text>
+                  <Text color="#d4fa69" bold>All Read</Text>
                 </Button>
               </Box>
             )}
