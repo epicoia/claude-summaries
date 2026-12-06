@@ -1,1 +1,18 @@
-{ "name": "summaries", "version": "0.3.0", "description": "Update summaries drawn as a clickable Summary row in the chat, with a Read button on each point", "types": "./types/index.d.ts" }
+{
+  "name": "summaries",
+  "version": "0.3.0",
+  "description": "Update summaries drawn as a clickable Summary row in the chat, with a Read button on each point",
+  "types": "./types/index.d.ts",
+  "author": {
+    "name": "epicoia"
+  },
+  "homepage": "https://github.com/epicoia/claude-summaries",
+  "repository": "https://github.com/epicoia/claude-summaries",
+  "license": "MIT",
+  "keywords": [
+    "summary",
+    "checklist",
+    "read tracking",
+    "ui"
+  ]
+}
