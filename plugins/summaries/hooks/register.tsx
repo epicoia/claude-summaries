@@ -1,5 +1,5 @@
 import { atom, read, update } from 'claude-code'
-import type { Register } from 'claude-code'
+import type { EngineInterface, Register, ResolveInput } from 'claude-code'
 
 import type { SummaryEntry, SummaryView } from '../types'
 
@@ -9,6 +9,7 @@ const TOOL = 'summary'
 const views = atom({ plugin: 'summaries', key: 'views' } as const, {}, { shape: 'views-1' })
 // Every summary call in order, so the newest one can carry the unread points of the older ones
 const entries = atom({ plugin: 'summaries', key: 'entries' } as const, [] as SummaryEntry[], { shape: 'entries-1' })
+const PANE = 'summaries'
 const EMPTY: SummaryView = { isOpen: false, read: [] }
 
 type Point = { title: string; detail?: string }
@@ -58,7 +59,13 @@ export const register: Register = on => {
         required: ['points'],
       },
     })
+    await $.command.register({ name: 'summaries', description: 'Open the Summaries panel beside the chat' })
     return next(e)
+  })
+
+  on('command.run', { command: 'summaries' }, async $ => {
+    await $.ui.open({ id: PANE, title: 'Summaries' })
+    return { text: 'Summaries panel opened.' }
   })
 
   on('tool.run', { tool: `mcp__summaries__${TOOL}` }, async ($, e) => {
@@ -73,9 +80,45 @@ export const register: Register = on => {
 
   on('ui.render', { component: 'ToolUse' }, async ($, e, next) => {
     if (!/(^|__)summary$/.test(e.props.tool)) return next(e)
+    return drawRow($, e, e.props.tool_use_id, e.props.input as Input | undefined)
+  })
+
+  // Side panel: every summary that gathers points (the newest and the kept ones), newest first
+  on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
+    const { Box, Text } = $.ui.resolve(e)
+    const all = await read($, views)
+    const list = await read($, entries)
+    const shown = list.filter((x, k) => k === list.length - 1 || all[x.id]?.pinned).reverse()
+    return (
+      <Box flexDirection="column" gap={1}>
+        {shown.length === 0 && <Text dimColor>No summaries yet.</Text>}
+        {await Promise.all(shown.map(x => drawRow($, e, x.id, undefined, true)))}
+      </Box>
+    )
+  })
+
+  // Bar above the message box: how many points are unread, and a button that opens the panel
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    if (e.props.hasSurvey) return next(e)
+    const all = await read($, views)
+    const list = await read($, entries)
+    const unread = list.reduce((n, x) => n + x.points.filter((_, i) => !(all[x.id] ?? EMPTY).read.includes(i)).length, 0)
+    if (unread === 0) return next(e)
+    const { Box, Text, Button } = $.ui.resolve(e)
+    return (
+      <Box flexDirection="row" gap={2}>
+        <Text>Summary <Text dimColor>· {unread} unread</Text></Text>
+        <Button key="open-summaries" variant="secondary" onPress={() => $.ui.open({ id: PANE, title: 'Summaries' })}>
+          Open
+        </Button>
+      </Box>
+    )
+  })
+}
+
+// One summary row, drawn in the chat (on the tool call) or in the side panel
+async function drawRow($: EngineInterface, e: ResolveInput, id: string, input: Input | undefined, inPane = false) {
     const { Box, Text, Button, Markdown } = $.ui.resolve(e)
-    const id = e.props.tool_use_id
-    const input = e.props.input as Input | undefined
     const all = await read($, views)
     let list = await read($, entries)
     // A call from before this version: add it so it still draws
@@ -109,7 +152,7 @@ export const register: Register = on => {
     const readCount = items.filter(it => viewOf(it.owner).read.includes(it.i)).length
     const done = items.length > 0 && readCount >= items.length
 
-    if (!isLatest && unreadOwn > 0) {
+    if (!inPane && !isLatest && unreadOwn > 0) {
       return (
         <Box flexDirection="column">
           <Text dimColor>Summary · {unreadOwn} unread moved to the latest summary below</Text>
@@ -191,5 +234,4 @@ export const register: Register = on => {
         )}
       </Box>
     )
-  })
 }
