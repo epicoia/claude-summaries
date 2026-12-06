@@ -147,12 +147,12 @@ export const register: Register = on => {
                   variant="secondary"
                   onPress={() =>
                     update($, views, map => {
-                      const next = { ...map }
+                      const out = { ...map }
                       for (const it of items) {
-                        const v = next[it.owner] ?? EMPTY
-                        if (!v.read.includes(it.i)) next[it.owner] = { ...v, read: [...v.read, it.i] }
+                        const v = out[it.owner] ?? EMPTY
+                        if (!v.read.includes(it.i)) out[it.owner] = { ...v, read: [...v.read, it.i] }
                       }
-                      return next
+                      return out
                     })
                   }
                 >
