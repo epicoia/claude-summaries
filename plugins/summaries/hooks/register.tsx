@@ -88,7 +88,7 @@ export const register: Register = on => {
     const { Box, Text } = $.ui.resolve(e)
     const all = await read($, views)
     const list = await read($, entries)
-    const shown = list.filter((x, k) => k === list.length - 1 || all[x.id]?.pinned).reverse()
+    const shown = list.filter((x, k) => k === list.length - 1 || all[x.id]?.pinned || all[x.id]?.sent).reverse()
     return (
       <Box flexDirection="column" gap={1}>
         {shown.length === 0 && <Text dimColor>No summaries yet.</Text>}
@@ -161,13 +161,31 @@ async function drawRow($: EngineInterface, e: ResolveInput, id: string, input: I
     }
 
     const heading = list.find(x => x.id === id)?.heading
+    // The chat and the side panel open and close a row apart; in the panel a row starts open
+    const isOpen = inPane ? view.paneClosed !== true : view.isOpen
+    const toggle = () => setView(id, v => inPane ? { ...v, paneClosed: v.paneClosed !== true } : { ...v, isOpen: !v.isOpen })
     return (
       <Box flexDirection="column">
         <Box key={`${id}:head`} flexDirection="row" justifyContent="space-between" gap={2}>
-          <Button key={`${id}:toggle`} onPress={() => setView(id, v => ({ ...v, isOpen: !v.isOpen }))}>
-            Summary {view.isOpen ? '⌄' : '›'}{' '}
-            <Text dimColor>{done ? '✓ all read' : `${readCount}/${items.length} read`}</Text>
-          </Button>
+          <Box flexDirection="column" gap={1}>
+            <Button key={`${id}:toggle`} onPress={toggle}>
+              Summary {isOpen ? '⌄' : '›'}{' '}
+              <Text dimColor>{done ? '✓ all read' : `${readCount}/${items.length} read`}</Text>
+            </Button>
+            {!inPane && (
+              <Button
+                key={`${id}:pane`}
+                variant="secondary"
+                onPress={async () => {
+                  // Leave the chat row as it is; show this summary open in the side panel
+                  await setView(id, v => ({ ...v, sent: true, paneClosed: false }))
+                  await $.ui.open({ id: PANE, title: 'Summaries' })
+                }}
+              >
+                Open in Side Panel
+              </Button>
+            )}
+          </Box>
           <Box flexDirection="column" alignItems="flex-end" flexShrink={1}>
             <Button
               key={`${id}:keep`}
@@ -180,7 +198,7 @@ async function drawRow($: EngineInterface, e: ResolveInput, id: string, input: I
             <Text dimColor>{isPinned ? 'Stays here; new points start a new summary below. Press to undo.' : 'Keep this summary here; new points go into a new one below.'}</Text>
           </Box>
         </Box>
-        {view.isOpen && (
+        {isOpen && (
           <Box flexDirection="column" gap={1} paddingLeft={2} paddingTop={1}>
             {carried.length > 0 && <Text dimColor>Still unread from earlier:</Text>}
             {items.map((it, n) => {

@@ -1,4 +1,4 @@
-export type SummaryView = { isOpen: boolean; read: number[]; kept?: string[]; pinned?: boolean }
+export type SummaryView = { isOpen: boolean; read: number[]; kept?: string[]; pinned?: boolean; sent?: boolean; paneClosed?: boolean }
 export type SummaryEntry = { id: string; heading?: string; points: { title: string; detail?: string }[] }
 
 declare module 'claude-code' {
