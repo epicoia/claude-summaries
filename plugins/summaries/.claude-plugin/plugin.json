@@ -1,6 +1,6 @@
 {
   "name": "summaries",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "Update summaries in a bar above the message box: Open them in place or in a side panel, with a Read button on each point",
   "types": "./types/index.d.ts",
   "author": {

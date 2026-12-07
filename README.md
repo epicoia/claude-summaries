@@ -9,7 +9,8 @@ still unread, with two buttons.
 - **Open in Side Panel** shows it in a Summaries panel beside the chat, which
   doesn't move when the chat scrolls. `/summaries` opens the panel too.
 - In the panel, a button next to **Summary** switches between **Oldest first**
-  (the default) and **Newest first**.
+  (the default) and **Newest first**. Next to it, **Read = Dim** keeps read
+  points dimmed in place; press it for **Read = Gone** to drop them from the list.
 - The newest summary also carries every unread point of older ones.
 
 ## Install

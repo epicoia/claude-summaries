@@ -13,6 +13,8 @@ const entries = atom({ plugin: 'summaries', key: 'entries' } as const, [] as Sum
 const barOpen = atom({ plugin: 'summaries', key: 'barOpen' } as const, false, { shape: 'bar-1' })
 // Order of the points: oldest first by default, newest first when switched
 const newestFirst = atom({ plugin: 'summaries', key: 'newestFirst' } as const, false, { shape: 'order-1' })
+// Read points: dimmed in place (default) or gone from the list
+const hideRead = atom({ plugin: 'summaries', key: 'hideRead' } as const, false, { shape: 'hide-1' })
 const PANE = 'summaries'
 const EMPTY: SummaryView = { isOpen: false, read: [] }
 
@@ -179,7 +181,9 @@ async function drawRow($: EngineInterface, e: ResolveInput, id: string, input: I
     const toggle = () => setView(id, v => ({ ...v, paneClosed: v.paneClosed !== true }))
     const isNewestFirst = await read($, newestFirst)
     // Numbers follow age (1 is the oldest) whichever way the list is shown
+    const isHidingRead = await read($, hideRead)
     const ordered = items.map((it, n) => ({ it, num: n + 1 }))
+      .filter(({ it }) => !(isHidingRead && viewOf(it.owner).read.includes(it.i)))
     if (isNewestFirst) ordered.reverse()
     return (
       <Box flexDirection="column">
@@ -191,6 +195,9 @@ async function drawRow($: EngineInterface, e: ResolveInput, id: string, input: I
             </Button>
             <Button key={`${id}:order`} variant="secondary" onPress={() => update($, newestFirst, v => !v)}>
               {isNewestFirst ? 'Newest first ↓' : 'Oldest first ↓'}
+            </Button>
+            <Button key={`${id}:hide`} variant="secondary" onPress={() => update($, hideRead, v => !v)}>
+              {isHidingRead ? 'Read = Gone' : 'Read = Dim'}
             </Button>
           </Box>
         )}

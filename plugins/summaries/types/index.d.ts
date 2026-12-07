@@ -8,6 +8,7 @@ declare module 'claude-code' {
       entries: Shaped<SummaryEntry[]>
       barOpen: Shaped<boolean>
       newestFirst: Shaped<boolean>
+      hideRead: Shaped<boolean>
     }
   }
 }
