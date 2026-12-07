@@ -11,6 +11,8 @@ const views = atom({ plugin: 'summaries', key: 'views' } as const, {}, { shape: 
 const entries = atom({ plugin: 'summaries', key: 'entries' } as const, [] as SummaryEntry[], { shape: 'entries-1' })
 // Whether the bar above the message box shows the newest summary open
 const barOpen = atom({ plugin: 'summaries', key: 'barOpen' } as const, false, { shape: 'bar-1' })
+// Order of the points: oldest first by default, newest first when switched
+const newestFirst = atom({ plugin: 'summaries', key: 'newestFirst' } as const, false, { shape: 'order-1' })
 const PANE = 'summaries'
 const EMPTY: SummaryView = { isOpen: false, read: [] }
 
@@ -175,6 +177,10 @@ async function drawRow($: EngineInterface, e: ResolveInput, id: string, input: I
     // In the panel a summary starts open; under the bar it shows only when the bar is open
     const isOpen = mode === 'bar' || view.paneClosed !== true
     const toggle = () => setView(id, v => ({ ...v, paneClosed: v.paneClosed !== true }))
+    const isNewestFirst = await read($, newestFirst)
+    // Numbers follow age (1 is the oldest) whichever way the list is shown
+    const ordered = items.map((it, n) => ({ it, num: n + 1 }))
+    if (isNewestFirst) ordered.reverse()
     return (
       <Box flexDirection="column">
         {mode === 'pane' && (
@@ -183,20 +189,24 @@ async function drawRow($: EngineInterface, e: ResolveInput, id: string, input: I
               Summary {isOpen ? '⌄' : '›'}{' '}
               <Text dimColor>{done ? '✓ all read' : `${readCount}/${items.length} read`}</Text>
             </Button>
+            <Button key={`${id}:order`} variant="secondary" onPress={() => update($, newestFirst, v => !v)}>
+              {isNewestFirst ? 'Newest first ↓' : 'Oldest first ↓'}
+            </Button>
           </Box>
         )}
         {isOpen && (
           <Box flexDirection="column" gap={1} paddingLeft={2} paddingTop={mode === 'pane' ? 1 : 0}>
-            {carried.length > 0 && <Text dimColor>Still unread from earlier:</Text>}
-            {items.map((it, n) => {
+            {ordered.map(({ it, num }, k) => {
+              const isFirstCarried = it.carried && (k === 0 || !ordered[k - 1]!.it.carried)
               const isRead = viewOf(it.owner).read.includes(it.i)
               const showHeading = !it.carried && it.i === 0 && typeof heading === 'string' && heading !== ''
               return (
                 <Box key={`${id}:${it.owner}:${it.i}`} flexDirection="column">
+                  {isFirstCarried && <Text dimColor>Still unread from earlier:</Text>}
                   {showHeading && <Markdown text={heading as string} />}
                   <Box flexDirection="row" justifyContent="space-between" gap={2}>
                     <Box flexGrow={1} flexShrink={1}>
-                      <Markdown text={`**${n + 1}. ${it.p.title}**`} dimColor={isRead} />
+                      <Markdown text={`**${num}. ${it.p.title}**`} dimColor={isRead} />
                     </Box>
                     <Button
                       key={`${id}:read:${it.owner}:${it.i}`}

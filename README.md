@@ -8,6 +8,8 @@ still unread, with two buttons.
   **All Read** marks every point at once.
 - **Open in Side Panel** shows it in a Summaries panel beside the chat, which
   doesn't move when the chat scrolls. `/summaries` opens the panel too.
+- In the panel, a button next to **Summary** switches between **Oldest first**
+  (the default) and **Newest first**.
 - The newest summary also carries every unread point of older ones.
 
 ## Install
