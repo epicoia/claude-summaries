@@ -32,6 +32,17 @@ const pointsOf = (input: unknown): Point[] => {
     : []
 }
 
+// When a summary was sent: "14:32" today, "Dec 7, 14:32" on another day
+const pad = (n: number) => String(n).padStart(2, '0')
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const timeOf = (at: number | undefined) => {
+  if (typeof at !== 'number') return ''
+  const d = new Date(at)
+  const now = new Date()
+  const time = `${pad(d.getHours())}:${pad(d.getMinutes())}`
+  return d.toDateString() === now.toDateString() ? time : `${MONTHS[d.getMonth()]} ${d.getDate()}, ${time}`
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.tool.register({
@@ -80,7 +91,7 @@ export const register: Register = on => {
     const n = points.length
     const id = (e as { tool_use_id?: string }).tool_use_id ?? ''
     const heading = (e as Input).heading
-    if (id) await update($, entries, list => list.some(x => x.id === id) ? list : [...list, { id, heading: typeof heading === 'string' ? heading : undefined, points }])
+    if (id) await update($, entries, list => list.some(x => x.id === id) ? list : [...list, { id, heading: typeof heading === 'string' ? heading : undefined, at: Date.now(), points }])
     return { result: `Summary with ${n} points shown to the user.` }
   })
 
@@ -163,10 +174,10 @@ async function drawRow($: EngineInterface, e: ResolveInput, id: string, input: I
       setView(id, v => ({ ...v, kept: [...new Set([...(v.kept ?? []), ...keys])] }))
 
     // The points this row shows: its own, plus on the newest row every unread point of older summaries
-    type Item = { owner: string; i: number; p: { title: string; detail?: string }; carried: boolean }
-    const own: Item[] = (list.find(x => x.id === id)?.points ?? []).map((p, i) => ({ owner: id, i, p, carried: false }))
+    type Item = { owner: string; i: number; p: { title: string; detail?: string }; carried: boolean; at?: number }
+    const own: Item[] = (list.find(x => x.id === id)?.points ?? []).map((p, i) => ({ owner: id, i, p, carried: false, at: list.find(x => x.id === id)?.at }))
     const carried: Item[] = isLatest
-      ? list.slice(from, idx).flatMap(x => x.points.map((p, i) => ({ owner: x.id, i, p, carried: true })))
+      ? list.slice(from, idx).flatMap(x => x.points.map((p, i) => ({ owner: x.id, i, p, carried: true, at: x.at })))
           .filter(it => !viewOf(it.owner).read.includes(it.i) || (viewOf(id).kept ?? []).includes(`${it.owner}:${it.i}`))
       : []
     // Older rows give their unread points to the newest one and show only what was read here
@@ -230,7 +241,7 @@ async function drawRow($: EngineInterface, e: ResolveInput, id: string, input: I
                   {showHeading && <Markdown text={heading as string} />}
                   <Box flexDirection="row" justifyContent="space-between" gap={2}>
                     <Box flexGrow={1} flexShrink={1}>
-                      <Markdown text={`**${num}. ${it.p.title}**`} dimColor={isRead} />
+                      <Markdown text={`**${num}. ${it.p.title}**${it.at ? ` · ${timeOf(it.at)}` : ''}`} dimColor={isRead} />
                     </Box>
                     <Button
                       key={`${id}:read:${it.owner}:${it.i}`}

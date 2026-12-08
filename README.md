@@ -12,6 +12,8 @@ still unread, with two buttons.
   (the default) and **Newest first**. Next to it, **Read = Dim** keeps read
   points dimmed in place; press it for **Read = Gone** to drop them from the list.
   A green **All Read** sits next to them too.
+- Each point's title shows when it was sent (`14:32`, or `Dec 7, 14:32` on
+  an earlier day).
 - The newest summary also carries every unread point of older ones.
 
 ## Install
