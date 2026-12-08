@@ -15,6 +15,9 @@ const barOpen = atom({ plugin: 'summaries', key: 'barOpen' } as const, false, { 
 const newestFirst = atom({ plugin: 'summaries', key: 'newestFirst' } as const, false, { shape: 'order-1' })
 // Read points: dimmed in place (default) or gone from the list
 const hideRead = atom({ plugin: 'summaries', key: 'hideRead' } as const, false, { shape: 'hide-1' })
+// The folded "Ran N commands" line a summary call is drawn inside, by the call's id:
+// where Go scrolls when the call has no row of its own
+const groupOf = new Map<string, string>()
 const PANE = 'summaries'
 const EMPTY: SummaryView = { isOpen: false, read: [] }
 
@@ -103,6 +106,14 @@ export const register: Register = on => {
     return <Box />
   })
 
+  // Remember which folded group holds each summary call, for Go
+  on('ui.render', { component: 'ToolGroup' }, async ($, e, next) => {
+    for (const c of e.props.calls) {
+      if (c.tool_use_id && /(^|__)summary$/.test(c.tool)) groupOf.set(c.tool_use_id, e.requestId)
+    }
+    return next(e)
+  })
+
   // Side panel: every summary that gathers points (the newest and the kept ones), newest first
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const { Box, Text } = $.ui.resolve(e)
@@ -152,6 +163,15 @@ export const register: Register = on => {
       </Box>
     )
   })
+}
+
+// Scrolls the chat to the reply that sent a summary: its own row, else the folded group holding it
+async function goTo($: EngineInterface, toolUseId: string) {
+  const first = await $.ui.scroll({ to: { requestId: toolUseId }, block: 'center' })
+  if (!first.deny) return
+  const group = groupOf.get(toolUseId)
+  const second = group ? await $.ui.scroll({ to: { requestId: group }, block: 'center' }) : first
+  if (second.deny) $.ui.toast(`Couldn't scroll to that reply: ${second.deny}`)
 }
 
 // One summary, drawn in the side panel (with its own Summary toggle) or open under the bar
@@ -248,7 +268,7 @@ async function drawRow($: EngineInterface, e: ResolveInput, id: string, input: I
                       variant="secondary"
                       dimColor={isRead}
                       // Scrolls the chat to the reply that sent this point (its summary call sits at the reply's end)
-                      onPress={() => $.ui.scroll({ to: { requestId: it.owner }, block: 'end' })}
+                      onPress={() => goTo($, it.owner)}
                     >
                       Go
                     </Button>
