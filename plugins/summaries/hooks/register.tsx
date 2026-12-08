@@ -15,7 +15,7 @@ const barOpen = atom({ plugin: 'summaries', key: 'barOpen' } as const, false, { 
 const newestFirst = atom({ plugin: 'summaries', key: 'newestFirst' } as const, false, { shape: 'order-1' })
 // Read points: dimmed in place (default) or gone from the list
 const hideRead = atom({ plugin: 'summaries', key: 'hideRead' } as const, false, { shape: 'hide-1' })
-// The reply that sent each summary, by its call's id, read from the chat once Go asks for it
+// The reply that sent each summary, by its call's id, read from the chat once Show asks for it
 const replies = atom({ plugin: 'summaries', key: 'replies' } as const, {}, { shape: 'replies-1' })
 // Which points show their reply (`owner:i`)
 const shownReplies = atom({ plugin: 'summaries', key: 'shownReplies' } as const, [] as string[], { shape: 'shown-1' })
@@ -172,7 +172,7 @@ async function replyOf($: EngineInterface, toolUseId: string): Promise<string> {
   return msgs.slice(start, end + 1).filter(m => m.role === 'assistant' && m.text.trim() !== '').map(m => m.text.trim()).join('\n\n')
 }
 
-// Go: shows (or hides) under a point the reply that sent it
+// Show: shows (or hides) under a point the reply that sent it
 async function toggleReply($: EngineInterface, owner: string, key: string) {
   const shown = await read($, shownReplies)
   if (shown.includes(key)) return update($, shownReplies, list => list.filter(k => k !== key))
@@ -284,7 +284,7 @@ async function drawRow($: EngineInterface, e: ResolveInput, id: string, input: I
                       // Shows the reply that sent this point right here (the app doesn't let mods scroll the chat)
                       onPress={() => toggleReply($, it.owner, `${it.owner}:${it.i}`)}
                     >
-                      {isReplyShown ? 'Hide' : 'Go'}
+                      {isReplyShown ? 'Hide' : 'Show'}
                     </Button>
                     <Button
                       key={`${id}:read:${it.owner}:${it.i}`}
