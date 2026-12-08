@@ -239,10 +239,19 @@ async function drawRow($: EngineInterface, e: ResolveInput, id: string, input: I
                 <Box key={`${id}:${it.owner}:${it.i}`} flexDirection="column">
                   {isFirstCarried && <Text dimColor>Still unread from earlier:</Text>}
                   {showHeading && <Markdown text={heading as string} />}
-                  <Box flexDirection="row" justifyContent="space-between" gap={2}>
+                  <Box flexDirection="row" justifyContent="space-between" gap={1}>
                     <Box flexGrow={1} flexShrink={1}>
                       <Markdown text={`**${num}. ${it.p.title}**${it.at ? ` · ${timeOf(it.at)}` : ''}`} dimColor={isRead} />
                     </Box>
+                    <Button
+                      key={`${id}:go:${it.owner}:${it.i}`}
+                      variant="secondary"
+                      dimColor={isRead}
+                      // Scrolls the chat to the reply that sent this point (its summary call sits at the reply's end)
+                      onPress={() => $.ui.scroll({ to: { requestId: it.owner }, block: 'end' })}
+                    >
+                      Go
+                    </Button>
                     <Button
                       key={`${id}:read:${it.owner}:${it.i}`}
                       variant={isRead ? undefined : 'primary'}
