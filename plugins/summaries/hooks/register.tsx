@@ -15,9 +15,10 @@ const barOpen = atom({ plugin: 'summaries', key: 'barOpen' } as const, false, { 
 const newestFirst = atom({ plugin: 'summaries', key: 'newestFirst' } as const, false, { shape: 'order-1' })
 // Read points: dimmed in place (default) or gone from the list
 const hideRead = atom({ plugin: 'summaries', key: 'hideRead' } as const, false, { shape: 'hide-1' })
-// The folded "Ran N commands" line a summary call is drawn inside, by the call's id:
-// where Go scrolls when the call has no row of its own
-const groupOf = new Map<string, string>()
+// The reply that sent each summary, by its call's id, read from the chat once Go asks for it
+const replies = atom({ plugin: 'summaries', key: 'replies' } as const, {}, { shape: 'replies-1' })
+// Which points show their reply (`owner:i`)
+const shownReplies = atom({ plugin: 'summaries', key: 'shownReplies' } as const, [] as string[], { shape: 'shown-1' })
 const PANE = 'summaries'
 const EMPTY: SummaryView = { isOpen: false, read: [] }
 
@@ -106,14 +107,6 @@ export const register: Register = on => {
     return <Box />
   })
 
-  // Remember which folded group holds each summary call, for Go
-  on('ui.render', { component: 'ToolGroup' }, async ($, e, next) => {
-    for (const c of e.props.calls) {
-      if (c.tool_use_id && /(^|__)summary$/.test(c.tool)) groupOf.set(c.tool_use_id, e.requestId)
-    }
-    return next(e)
-  })
-
   // Side panel: every summary that gathers points (the newest and the kept ones), newest first
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const { Box, Text } = $.ui.resolve(e)
@@ -165,13 +158,30 @@ export const register: Register = on => {
   })
 }
 
-// Scrolls the chat to the reply that sent a summary: its own row, else the folded group holding it
-async function goTo($: EngineInterface, toolUseId: string) {
-  const first = await $.ui.scroll({ to: { requestId: toolUseId }, block: 'center' })
-  if (!first.deny) return
-  const group = groupOf.get(toolUseId)
-  const second = group ? await $.ui.scroll({ to: { requestId: group }, block: 'center' }) : first
-  if (second.deny) $.ui.toast(`Couldn't scroll to that reply: ${second.deny}`)
+// The text of the reply that made a summary call: the assistant's words from the prompt
+// before the call to the next prompt (the closing line after the call included)
+async function replyOf($: EngineInterface, toolUseId: string): Promise<string> {
+  const msgs = await $.session.messages()
+  const at = msgs.findIndex(m => m.role === 'assistant' && m.toolUses.some(t => t.tool_use_id === toolUseId))
+  if (at < 0) return ''
+  const isPrompt = (m: (typeof msgs)[number]) => m.role === 'user' && m.text.trim() !== '' && !(m.toolResults?.length)
+  let start = at
+  while (start > 0 && !isPrompt(msgs[start - 1]!)) start--
+  let end = at
+  while (end < msgs.length - 1 && !isPrompt(msgs[end + 1]!)) end++
+  return msgs.slice(start, end + 1).filter(m => m.role === 'assistant' && m.text.trim() !== '').map(m => m.text.trim()).join('\n\n')
+}
+
+// Go: shows (or hides) under a point the reply that sent it
+async function toggleReply($: EngineInterface, owner: string, key: string) {
+  const shown = await read($, shownReplies)
+  if (shown.includes(key)) return update($, shownReplies, list => list.filter(k => k !== key))
+  const known = await read($, replies)
+  if (!known[owner]) {
+    const text = await replyOf($, owner)
+    await update($, replies, map => ({ ...map, [owner]: text }))
+  }
+  await update($, shownReplies, list => [...list, key])
 }
 
 // One summary, drawn in the side panel (with its own Summary toggle) or open under the bar
@@ -213,6 +223,8 @@ async function drawRow($: EngineInterface, e: ResolveInput, id: string, input: I
     const isNewestFirst = await read($, newestFirst)
     // Numbers follow age (1 is the oldest) whichever way the list is shown
     const isHidingRead = await read($, hideRead)
+    const shown = await read($, shownReplies)
+    const knownReplies = await read($, replies)
     // Marks every point of this summary read (from the head or under the last point)
     const readAll = async () => {
       await keep(items.filter(it => it.carried).map(it => `${it.owner}:${it.i}`))
@@ -254,6 +266,8 @@ async function drawRow($: EngineInterface, e: ResolveInput, id: string, input: I
             {ordered.map(({ it, num }, k) => {
               const isFirstCarried = it.carried && (k === 0 || !ordered[k - 1]!.it.carried)
               const isRead = viewOf(it.owner).read.includes(it.i)
+              const isReplyShown = shown.includes(`${it.owner}:${it.i}`)
+              const replyText = knownReplies[it.owner] ?? ''
               const showHeading = !it.carried && it.i === 0 && typeof heading === 'string' && heading !== ''
               return (
                 <Box key={`${id}:${it.owner}:${it.i}`} flexDirection="column">
@@ -267,10 +281,10 @@ async function drawRow($: EngineInterface, e: ResolveInput, id: string, input: I
                       key={`${id}:go:${it.owner}:${it.i}`}
                       variant="secondary"
                       dimColor={isRead}
-                      // Scrolls the chat to the reply that sent this point (its summary call sits at the reply's end)
-                      onPress={() => goTo($, it.owner)}
+                      // Shows the reply that sent this point right here (the app doesn't let mods scroll the chat)
+                      onPress={() => toggleReply($, it.owner, `${it.owner}:${it.i}`)}
                     >
-                      Go
+                      {isReplyShown ? 'Hide' : 'Go'}
                     </Button>
                     <Button
                       key={`${id}:read:${it.owner}:${it.i}`}
@@ -285,6 +299,12 @@ async function drawRow($: EngineInterface, e: ResolveInput, id: string, input: I
                     </Button>
                   </Box>
                   {it.p.detail && <Markdown text={it.p.detail} dimColor={isRead} />}
+                  {isReplyShown && (
+                    <Box key={`${id}:reply:${it.owner}:${it.i}`} flexDirection="column" borderStyle="round" borderDimColor paddingX={1} marginTop={1}>
+                      <Text dimColor>The reply this came from:</Text>
+                      <Markdown text={replyText || '_That reply is no longer in this chat (it was cleared or compacted)._'} />
+                    </Box>
+                  )}
                 </Box>
               )
             })}

@@ -9,6 +9,8 @@ declare module 'claude-code' {
       barOpen: Shaped<boolean>
       newestFirst: Shaped<boolean>
       hideRead: Shaped<boolean>
+      replies: Shaped<Record<string, string>>
+      shownReplies: Shaped<string[]>
     }
   }
 }

@@ -14,7 +14,8 @@ still unread, with two buttons.
   A green **All Read** sits next to them too.
 - Each point's title shows when it was sent (`14:32`, or `Dec 7, 14:32` on
   an earlier day).
-- **Go** beside each point scrolls the chat to the reply that sent it.
+- **Go** beside each point shows the reply that sent it, right under the point
+  (the desktop app doesn't let mods scroll the chat). **Hide** folds it away.
 - The newest summary also carries every unread point of older ones.
 
 ## Install
