@@ -182,6 +182,18 @@ async function drawRow($: EngineInterface, e: ResolveInput, id: string, input: I
     const isNewestFirst = await read($, newestFirst)
     // Numbers follow age (1 is the oldest) whichever way the list is shown
     const isHidingRead = await read($, hideRead)
+    // Marks every point of this summary read (from the head or under the last point)
+    const readAll = async () => {
+      await keep(items.filter(it => it.carried).map(it => `${it.owner}:${it.i}`))
+      await update($, views, map => {
+        const out = { ...map }
+        for (const it of items) {
+          const v = out[it.owner] ?? EMPTY
+          if (!v.read.includes(it.i)) out[it.owner] = { ...v, read: [...v.read, it.i] }
+        }
+        return out
+      })
+    }
     const ordered = items.map((it, n) => ({ it, num: n + 1 }))
       .filter(({ it }) => !(isHidingRead && viewOf(it.owner).read.includes(it.i)))
     if (isNewestFirst) ordered.reverse()
@@ -199,6 +211,11 @@ async function drawRow($: EngineInterface, e: ResolveInput, id: string, input: I
             <Button key={`${id}:hide`} variant="secondary" onPress={() => update($, hideRead, v => !v)}>
               {isHidingRead ? 'Read = Gone' : 'Read = Dim'}
             </Button>
+            {!done && (
+              <Button key={`${id}:readall:head`} variant="secondary" onPress={readAll}>
+                <Text color="#d4fa69" bold>All Read</Text>
+              </Button>
+            )}
           </Box>
         )}
         {isOpen && (
@@ -236,17 +253,7 @@ async function drawRow($: EngineInterface, e: ResolveInput, id: string, input: I
                 <Button
                   key={`${id}:readall:btn`}
                   variant="secondary"
-                  onPress={async () => {
-                    await keep(items.filter(it => it.carried).map(it => `${it.owner}:${it.i}`))
-                    await update($, views, map => {
-                      const out = { ...map }
-                      for (const it of items) {
-                        const v = out[it.owner] ?? EMPTY
-                        if (!v.read.includes(it.i)) out[it.owner] = { ...v, read: [...v.read, it.i] }
-                      }
-                      return out
-                    })
-                  }}
+                  onPress={readAll}
                 >
                   <Text color="#d4fa69" bold>All Read</Text>
                 </Button>

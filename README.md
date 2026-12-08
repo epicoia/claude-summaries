@@ -11,6 +11,7 @@ still unread, with two buttons.
 - In the panel, a button next to **Summary** switches between **Oldest first**
   (the default) and **Newest first**. Next to it, **Read = Dim** keeps read
   points dimmed in place; press it for **Read = Gone** to drop them from the list.
+  A green **All Read** sits next to them too.
 - The newest summary also carries every unread point of older ones.
 
 ## Install
